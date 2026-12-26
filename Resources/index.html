@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; img-src data:; style-src 'unsafe-inline'">
+<style>body{margin:0;background:black}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="screenCanvas"></canvas>
+<script src="butterchurn.min.js"></script><script src="butterchurnPresets.min.js"></script>
+<script>
+const presets=butterchurnPresets.getPresets(), keys=Object.keys(presets).sort();
+const canvas=document.querySelector('canvas'), pcm=new Uint8Array(1024);
+let vis, current=-1;
+function frame(index,data,demo,gain,kick,brightness,color){
+  const scale=Math.min(1,1280/innerWidth,800/innerHeight);
+  const width=Math.max(64,Math.round(innerWidth*scale)),height=Math.max(64,Math.round(innerHeight*scale));
+  if(!vis || width!==canvas.width || height!==canvas.height){
+    canvas.width=width; canvas.height=height;
+    if(!vis) {
+      vis=(butterchurn.default||butterchurn).createVisualizer(null,canvas,{width,height,pixelRatio:1});
+      vis.audio.audioContext={sampleRate:48000};
+    } else vis.setRendererSize(width,height);
+  }
+  if(current!==index){
+    vis.loadPreset(presets[keys[index]],current<0?0:0.65);
+    current=index;
+  }
+  const raw=atob(data), now=performance.now()/1000;
+  for(let i=0;i<1024;i++){
+    const t=now+i/48000;
+    const sample=demo?70*kick*Math.sin(t*420)+15*Math.sin(t*3520)+7*kick*Math.sin(t*14840):raw.charCodeAt(i)-128;
+    pcm[i]=Math.max(0,Math.min(255,128+sample*(0.75+gain*0.28)*(1+kick*gain*0.22)));
+  }
+  vis.render({audioLevels:{timeByteArray:pcm,timeByteArrayL:pcm,timeByteArrayR:pcm}});
+  canvas.style.opacity=Math.min(1,brightness*(1.45+kick*0.35));
+  canvas.style.filter=color?'hue-rotate('+color*90+'deg)':'none';
+  return (index+1)+' / '+keys.length+'    '+keys[index];
+}
+</script>
