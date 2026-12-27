@@ -531,6 +531,10 @@ class Delegate:NSObject, NSApplicationDelegate {
 let app = NSApplication.shared, delegate = Delegate()
 app.delegate = delegate
 app.setActivationPolicy(.regular)
+if let url = Bundle.main.url(forResource:"AppIcon",withExtension:"icns"),
+   let icon = NSImage(contentsOf:url) {
+    app.applicationIconImage = icon
+}
 let window = ShowWindow(contentRect:NSRect(x:0,y:0,width:960,height:570),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
 let stage = Stage(frame:window.contentView!.bounds)
 stage.show = Show(stage,window)
