@@ -6,9 +6,9 @@ Undertow turns the audio playing on your Mac into live visuals for monitors and 
 
 ## First show
 
-1. Extract the macOS ZIP and move Undertow.app to Applications. The app requires macOS 13 or later. This build is ad hoc signed and has no Apple notarization. macOS may block it on first launch.
+1. Extract the macOS ZIP and move Undertow.app to Applications. The app requires macOS Sonoma 14.2 or later. This build is ad hoc signed and has no Apple notarization. macOS may block it on first launch.
 2. Press **D** to preview a simulated beat without granting capture permission.
-3. Play music in any app and press **A**. Allow screen and system audio recording when macOS prompts you. Reopen Undertow if prompted, then press **A** again. Protected playback may be silent.
+3. Play music in any app and press **A**. Allow **System Audio Recording Only** when prompted. If upgrading, turn off any earlier Undertow screen permission in System Settings → Privacy & Security → Screen & System Audio Recording. Reopen Undertow if prompted, then press **A** again. Protected playback may be silent.
 4. Browse with the arrow keys. Press **S** to save each favorite and **V** to shuffle the set.
 5. Press **M** for all displays or **F** for one. Press **Space** to black out the visuals and **Esc** to exit the show.
 
@@ -16,7 +16,7 @@ Undertow turns the audio playing on your Mac into live visuals for monitors and 
 
 | Keys | Action |
 | --- | --- |
-| A / D | Connect system audio / toggle the 120 BPM demo |
+| A / D | Start or stop system audio / toggle the 120 BPM demo |
 | 1 / 2 / 3 / 4 | Tide / Bloom / Drift / MilkDrop |
 | ← / → / R | Previous / next / random preset |
 | S / V | Toggle favorite / start or leave favorites shuffle |
@@ -31,7 +31,7 @@ Undertow turns the audio playing on your Mac into live visuals for monitors and 
 
 ## Audio and preferences
 
-Undertow uses ScreenCaptureKit to receive system audio. It registers an audio output only, processes samples locally, and saves no recordings. Favorites and timing live in `~/Library/Application Support/Undertow/`. Pressing D switches the visuals to demo mode. Quit to end an active capture session.
+Undertow uses a private Core Audio tap. It needs no screen or microphone permission. It processes audio locally and saves no recordings. Favorites and timing live in `~/Library/Application Support/Undertow/`. Press **A** again to disconnect. Starting the demo or quitting also stops audio capture.
 
 ## Build
 

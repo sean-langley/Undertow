@@ -1,9 +1,11 @@
-Undertow 1.0.2 fixes the scrambled small icon and missing Dock artwork in 1.0.1.
+Undertow 1.0.3 follows system audio using a private Core Audio tap. It no longer uses ScreenCaptureKit or needs access to your screen or microphone. Audio stays on your Mac and is never saved.
 
-- Rebuilt the icon with Apple’s icon compiler and set the Dock icon explicitly at launch.
-- Verified the installed app through the macOS icon service at 16, 32, 64, 128, and 256 pixels.
-- Display shortcuts, saved favorites, and timing settings are unchanged.
+## Updating from an earlier version
 
-Quit Undertow, extract **Undertow-1.0.2-macOS.zip**, and replace Undertow.app in Applications. If a pinned Dock shortcut still shows an old icon, remove that shortcut and drag the updated app back to the Dock.
+1. Quit Undertow and replace it in Applications with the copy from **Undertow-1.0.3-macOS.zip**.
+2. In System Settings → Privacy & Security → Screen & System Audio Recording, turn off any old screen access for Undertow. Enable **System Audio Recording Only** for the new app.
+3. Press **A** to start listening and again to stop. Pressing **D** disconnects capture and switches to the demo.
 
-Requires macOS 13 or later on Intel or Apple silicon. This build is ad hoc signed and has no Apple notarization.
+**Requires macOS Sonoma 14.2 or later** on Intel or Apple silicon. For macOS 13 through 14.1, use [1.0.2](https://github.com/sean-langley/Undertow/releases/tag/v1.0.2), which requires the broader recording permission.
+
+Favorites, timing, and display controls are unchanged. Protected playback may be silent. The app is ad hoc signed and has no Apple notarization.

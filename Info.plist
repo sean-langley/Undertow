@@ -13,13 +13,13 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.2</string>
+	<string>1.0.3</string>
 	<key>CFBundleVersion</key>
-	<string>8</string>
+	<string>9</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>13.0</string>
+	<string>14.2</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Follow the beat of your Mac's audio for live visuals.</string>
+	<string>Undertow uses system audio to animate visuals in real time. Audio stays on your Mac and is not saved.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

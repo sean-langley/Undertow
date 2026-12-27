@@ -1,6 +1,6 @@
 import WebKit
 import Cocoa
-import ScreenCaptureKit
+import CoreAudio
 
 final class Beat {
     // Analyze fixed 10 ms blocks even when the capture callback size varies.
@@ -48,49 +48,109 @@ final class Beat {
         }
     }
 }
-final class Listener: NSObject, SCStreamOutput, SCStreamDelegate {
+final class Listener {
     var ring = [UInt8](repeating:128,count:1024), cursor = 0
     var packet = Data(repeating:128,count:1024).base64EncodedString()
     var received = 0.0
     let beat = Beat(), queue = DispatchQueue(label:"audio")
-    var stream: SCStream?
-    var status = "Press A to enable system audio"
-    var busy = false
-    @MainActor func start() async {
-        guard !busy, stream == nil else {return}
+    private var tap: AudioObjectID = 0, device: AudioObjectID = 0
+    private var proc: AudioDeviceIOProcID?
+    private var phase = 0.0
+    private var lastSignal = 0.0
+    private var busy = false
+    private(set) var running = false
+    private var message = "Press A to enable system audio"
+    var status: String {
+        if running && ProcessInfo.processInfo.systemUptime-lastSignal > 5 {
+            return "Silent • Check playback or audio-only access"
+        }
+        return message
+    }
+    private func check(_ result:OSStatus) throws {
+        if result != noErr { throw NSError(domain:NSOSStatusErrorDomain,code:Int(result)) }
+    }
+    func start() {
+        guard !busy && !running else {return}
         busy = true
         defer {busy = false}
-        status = "Connecting to system audio…"
         do {
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly:true)
-            guard let display = content.displays.first else {status = "No display found";return}
-            let config = SCStreamConfiguration()
-            config.width = 4; config.height = 4
-            config.minimumFrameInterval = CMTime(value:1,timescale:1)
-            config.capturesAudio = true; config.sampleRate = 48000; config.channelCount = 1
-            config.excludesCurrentProcessAudio = true
-            let s = SCStream(filter:SCContentFilter(display:display,excludingWindows:[]), configuration:config,delegate:self)
-            try s.addStreamOutput(self,type:.audio,sampleHandlerQueue:queue)
-            try await s.startCapture()
-            stream = s; status = "System audio connected"
-        } catch {status = "Check Screen & System Audio Recording permission, then reopen"}
+            let desc = CATapDescription(monoGlobalTapButExcludeProcesses: [])
+            desc.name = "Undertow system audio"
+            desc.isPrivate = true
+            desc.muteBehavior = .unmuted
+            try check(AudioHardwareCreateProcessTap(desc,&tap))
+            var address = AudioObjectPropertyAddress(mSelector:kAudioTapPropertyFormat,mScope:kAudioObjectPropertyScopeGlobal,mElement:kAudioObjectPropertyElementMain)
+            var fmt = AudioStreamBasicDescription()
+            var size = UInt32(MemoryLayout.size(ofValue:fmt))
+            try check(AudioObjectGetPropertyData(tap,&address,0,nil,&size,&fmt))
+            guard fmt.mFormatID == kAudioFormatLinearPCM, fmt.mBitsPerChannel == 32,
+                  fmt.mFormatFlags & kAudioFormatFlagIsFloat != 0, fmt.mSampleRate > 0 else {
+                stop(); message = "Unsupported audio format • A to retry"; return
+            }
+            let config:[String:Any] = [
+                kAudioAggregateDeviceNameKey:"Undertow",
+                kAudioAggregateDeviceUIDKey:"local.undertow." + UUID().uuidString,
+                kAudioAggregateDeviceIsPrivateKey:true,
+                kAudioAggregateDeviceTapAutoStartKey:true,
+                kAudioAggregateDeviceTapListKey:[[kAudioSubTapUIDKey:desc.uuid.uuidString,
+                                                  kAudioSubTapDriftCompensationKey:true]]
+            ]
+            try check(AudioHardwareCreateAggregateDevice(config as CFDictionary,&device))
+            let rate = fmt.mSampleRate
+            try check(AudioDeviceCreateIOProcIDWithBlock(&proc,device,queue) { [weak self] _,input,_,_,_ in
+                let b = input.pointee.mBuffers
+                guard let ptr = b.mData, b.mDataByteSize > 0 else {return}
+                let samples = UnsafeBufferPointer(start:ptr.assumingMemoryBound(to:Float.self),count:Int(b.mDataByteSize)/4)
+                self?.ingest(samples,rate:rate)
+            })
+            try check(AudioDeviceStart(device,proc))
+            running = true
+            lastSignal = ProcessInfo.processInfo.systemUptime
+            message = "Listening • System audio only"
+        } catch {
+            stop()
+            message = "Check audio-only access • A to retry (\((error as NSError).code))"
+        }
     }
-    func stream(_ stream: SCStream, didStopWithError error: Error) {
-        DispatchQueue.main.async { self.stream = nil; self.status = "Audio stopped • A to retry" }
+    func stop() {
+        running = false
+        if let p = proc {
+            AudioDeviceStop(device,p)
+            AudioDeviceDestroyIOProcID(device,p)
+            proc = nil
+        }
+        if device != 0 {AudioHardwareDestroyAggregateDevice(device); device = 0}
+        if tap != 0 {AudioHardwareDestroyProcessTap(tap); tap = 0}
+        queue.sync {
+            phase = 0
+            ring = [UInt8](repeating:128,count:1024)
+            cursor = 0
+        }
+        received = 0
+        message = "Press A to enable system audio"
     }
-    func stream(_ stream: SCStream, didOutputSampleBuffer buf: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .audio, let data = buf.dataBuffer else {return}
-        let count = min(buf.numSamples, CMBlockBufferGetDataLength(data)/4)
-        var samples = [Float](repeating:0,count:count)
-        guard samples.withUnsafeMutableBytes({CMBlockBufferCopyDataBytes(data,atOffset:0,dataLength:count*4,destination:$0.baseAddress!)}) == 0 else {return}
-        for x in samples {
-            ring[cursor] = UInt8(max(0,min(255,128+x*127)))
-            cursor = (cursor+1)%1024
+    // Keep the analyzer's 480-sample blocks at 10 ms on 44.1 and 48 kHz outputs.
+    func ingest(_ input:UnsafeBufferPointer<Float>,rate:Double) {
+        var samples = [Float]()
+        samples.reserveCapacity(Int(ceil(Double(input.count)*48000/rate)))
+        var audible = false
+        for x in input {
+            phase += 48000
+            while phase >= rate {
+                phase -= rate
+                samples.append(x)
+                if abs(x)>0.0001 {audible = true}
+                ring[cursor] = UInt8(max(0,min(255,128+x*127)))
+                cursor = (cursor+1)%1024
+            }
         }
         let encoded = Data(ring[cursor...] + ring[..<cursor]).base64EncodedString()
+        let hasSignal = audible
         DispatchQueue.main.async {
+            guard self.running else {return}
             self.packet = encoded
             self.received = ProcessInfo.processInfo.systemUptime
+            if hasSignal {self.lastSignal = self.received; self.message = "Receiving system audio only"}
         }
         samples.withUnsafeBufferPointer {beat.accept($0)}
     }
@@ -440,8 +500,11 @@ final class Stage: NSView {
         case "r": choose(list.random())
         case "p": choose(preset); list.cycling.toggle()
         case "4": choose(preset)
-        case "a": demo = false; help = true; Task {await audio.start()}
-        case "d": demo.toggle()
+        case "a":
+            guard !e.isARepeat else {return}
+            demo = false; help = true
+            if audio.running {audio.stop()} else {audio.start()}
+        case "d": if audio.running {audio.stop()}; demo.toggle()
         case "h","?": help.toggle()
         case " ": dark.toggle()
         case "w":
@@ -526,6 +589,7 @@ if CommandLine.arguments.contains("--test") {
     exit(0)
 }
 class Delegate:NSObject, NSApplicationDelegate {
+    func applicationWillTerminate(_ notification:Notification) {stage.audio.stop()}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {true}
 }
 let app = NSApplication.shared, delegate = Delegate()
