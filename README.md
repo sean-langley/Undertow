@@ -25,6 +25,7 @@ Undertow turns the audio playing on your Mac into live visuals for monitors and 
 | [ / ] | Decrease or increase beat sensitivity |
 | − / + | Dim or brighten the image |
 | C | Change palette |
+| W / Shift-W | Borderless on the current screen / current and first other display |
 | F / M / Esc | Single display / all displays / exit full screen |
 | Space / H / Q | Blackout / toggle controls / quit |
 

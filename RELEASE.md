@@ -1,18 +1,17 @@
-Undertow 1.0.0 is the first release of Undertow for macOS, based on build 6. Play music in your usual app and let the beat drive a full-screen show across your monitors and projectors.
+Undertow 1.0.1 adds two ways to run a show on the regular Mac desktop. Switch to a music player or another window while the visuals continue behind it.
 
-## Highlights
+## Display controls
 
-- Choose Tide, Bloom, Drift, or one of 100 bundled MilkDrop presets.
-- Save a set with **S** and press **V** to shuffle favorites. Each plays once per round. Use comma and period to set the duration from five seconds to five minutes.
-- Adjust sensitivity, brightness, and color while the music plays.
-- Use **M** for all screens, **F** for one, and **Space** for instant blackout. Each screen renders the same preset at its own aspect ratio.
+- **W** fills the current screen with a borderless window.
+- **Shift-W** fills the current screen and the first other display in macOS display order. With one display connected, it uses that screen until another connects.
+- **Esc** restores the original window. **F** still opens native full screen and **M** still runs the foreground show on all displays.
 
-## Getting started
+## App name and icon
 
-Download **Undertow-1.0.0-macOS.zip**, extract it, and move Undertow.app to Applications. Press **D** for a demo or **A** to connect system audio. Allow screen and system audio recording when prompted. Audio is processed locally. Press **H** for controls.
+The app and window are now called **Undertow**. Look for the cyan and violet wave icon in Finder and the Dock. The version appears in Get Info.
 
-## Compatibility and limitations
+## Updating
 
-- Requires macOS 13 or later on Intel or Apple silicon. The download is ad hoc signed and has no Apple notarization, so macOS may block launch.
-- Protected audio may be unavailable. Some presets contain flashing images.
-- Multi-display performance depends on GPU capacity. Each screen renders independently and may differ slightly. Physical multi-projector playback has not been verified.
+Quit the previous version, extract **Undertow-1.0.1-macOS.zip**, and replace Undertow.app in Applications. Favorites and preset timing use the same files as 1.0.0. Press **A** to connect system audio and **H** to toggle controls.
+
+Requires macOS 13 or later on Intel or Apple silicon. The app is ad hoc signed and has no Apple notarization. macOS may block launch or ask again for capture permission. Displays render independently. Physical dual-projector playback has not been verified.

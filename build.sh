@@ -11,4 +11,4 @@ done
 xcrun lipo -create build/x86_64 build/arm64 -output "$app/Contents/MacOS/Undertow"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
-ditto -c -k --norsrc --keepParent "$app" build/Undertow-1.0.0-macOS.zip
+ditto -c -k --norsrc --keepParent "$app" build/Undertow-1.0.1-macOS.zip

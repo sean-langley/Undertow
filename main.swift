@@ -246,11 +246,24 @@ func displayOrder(_ ids:[Int], _ primary:Int) -> [Int] {
 func displayID(_ screen:NSScreen) -> Int {
     (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.intValue ?? -1
 }
+enum Presentation {
+    case all, singleDesktop, dualDesktop
+    func displays(_ ids:[Int], primary:Int) -> [Int] {
+        let ordered = displayOrder(ids,primary)
+        switch self {
+        case .all: return ordered
+        case .singleDesktop: return Array(ordered.prefix(1))
+        case .dualDesktop: return Array(ordered.prefix(2))
+        }
+    }
+}
 final class Show: NSObject {
     unowned let stage: Stage
     unowned let main: NSWindow
     var outputs = [Int:NSWindow]()
-    var active = false, pending = false, oldHelp = true
+    var active = false, oldHelp = true
+    var mode = Presentation.all
+    var pending: Presentation?
     var primary = -1
     var oldFrame = NSRect.zero
     var oldPresentation = NSApplication.PresentationOptions()
@@ -262,30 +275,33 @@ final class Show: NSObject {
         center.addObserver(self,selector:#selector(exited),name:NSWindow.didExitFullScreenNotification,object:main)
     }
     @objc func exited() {
-        if pending {pending = false; DispatchQueue.main.async {self.toggle()}}
+        if let request = pending {pending = nil; DispatchQueue.main.async {self.toggle(request)}}
     }
-    func toggle() {
-        if active {stop();return}
+    func toggle(_ requested:Presentation = .all) {
+        if active && requested == mode {stop();return}
         if main.styleMask.contains(.fullScreen) {
-            if !pending {pending = true; main.toggleFullScreen(nil)}
+            if pending == nil {pending = requested; main.toggleFullScreen(nil)}
             return
         }
         guard let screen = main.screen ?? NSScreen.main else {return}
         primary = displayID(screen)
-        oldFrame = main.frame; oldHelp = stage.help
+        if !active {
+            oldFrame = main.frame; oldHelp = stage.help
+            oldPresentation = NSApp.presentationOptions
+        }
+        mode = requested
         stage.help = false; stage.until = 0
-        oldPresentation = NSApp.presentationOptions
         active = true
         NSApp.presentationOptions = [.autoHideDock,.autoHideMenuBar]
         main.styleMask = .borderless
-        main.level = .floating
-        main.hidesOnDeactivate = true
+        main.level = mode == .all ? .floating : .normal
+        main.hidesOnDeactivate = mode == .all
         layout()
     }
     @objc func layout() {
         guard active else {return}
         let screens = NSScreen.screens
-        let ids = displayOrder(screens.map(displayID),primary)
+        let ids = mode.displays(screens.map(displayID),primary:primary)
         guard let first = ids.first else {stop();return}
         primary = first
         for id in Array(outputs.keys) where !ids.dropFirst().contains(id) {
@@ -294,10 +310,17 @@ final class Show: NSObject {
         for screen in screens {
             let id = displayID(screen)
             if id == primary {main.setFrame(screen.frame,display:true);continue}
-            if let existing = outputs[id] {existing.setFrame(screen.frame,display:true);continue}
+            guard ids.contains(id) else {continue}
+            if let existing = outputs[id] {
+                existing.level = main.level
+                existing.hidesOnDeactivate = main.hidesOnDeactivate
+                existing.ignoresMouseEvents = mode == .all
+                existing.setFrame(screen.frame,display:true)
+                continue
+            }
             let w = NSWindow(contentRect:screen.frame,styleMask:.borderless,backing:.buffered,defer:false)
-            w.backgroundColor = .black; w.level = .floating; w.hidesOnDeactivate = true
-            w.ignoresMouseEvents = true
+            w.backgroundColor = .black; w.level = main.level; w.hidesOnDeactivate = main.hidesOnDeactivate
+            w.ignoresMouseEvents = mode == .all
             let output = OutputView(frame:NSRect(origin:.zero,size:screen.frame.size))
             w.contentView = output
             output.web.frame = output.bounds
@@ -319,7 +342,7 @@ final class Show: NSObject {
         outputs.removeAll()
         main.level = .normal; main.hidesOnDeactivate = false
         main.styleMask = [.titled,.closable,.miniaturizable,.resizable]
-        main.title = "Undertow 6"
+        main.title = "Undertow"
         NSApp.presentationOptions = oldPresentation
         main.setFrame(oldFrame,display:true)
         if main.screen == nil {main.center()}
@@ -396,6 +419,10 @@ final class Stage: NSView {
         if e.keyCode == 123 || e.keyCode == 124 {
             choose(list.step(e.keyCode == 123 ? -1 : 1)); return
         }
+        if e.modifierFlags.contains(.command) && e.charactersIgnoringModifiers?.lowercased() == "w" {
+            if show.active {show.stop()} else {window?.performClose(nil)}
+            return
+        }
         switch e.charactersIgnoringModifiers?.lowercased() {
         case ",",".":
             let message = list.adjust(e.charactersIgnoringModifiers == "," ? -1 : 1)
@@ -417,6 +444,8 @@ final class Stage: NSView {
         case "d": demo.toggle()
         case "h","?": help.toggle()
         case " ": dark.toggle()
+        case "w":
+            if !e.isARepeat {show.toggle(e.modifierFlags.contains(.shift) ? .dualDesktop : .singleDesktop)}
         case "m": if !e.isARepeat {show.toggle()}
         case "f": if show.active {show.stop()} else {window?.toggleFullScreen(nil)}
         case "1","2","3": scene = Int(e.charactersIgnoringModifiers!)! - 1
@@ -444,21 +473,22 @@ final class Stage: NSView {
             (notice as NSString).draw(at:NSPoint(x:36,y:y+12),withAttributes:[.font:NSFont.boldSystemFont(ofSize:15),.foregroundColor:NSColor.cyan])
         }
         if help {
-            let box = NSRect(x:20,y:20,width:min(650,bounds.width-40),height:216)
+            let box = NSRect(x:20,y:20,width:min(650,bounds.width-40),height:240)
             NSColor.black.withAlphaComponent(0.84).setFill()
             NSBezierPath(roundedRect:box,xRadius:12,yRadius:12).fill()
             let mode = demo ? "Demo • 120 BPM" : audio.status
             let name = ["Tide","Bloom","Drift","MilkDrop"][scene]
-            let lines = ["UNDERTOW 6    /    "+name+"     •     "+mode,
+            let lines = ["UNDERTOW    /    "+name+"     •     "+mode,
             sceneWeb ? (list.starred ? "★  " : "☆  ") + String(title.prefix(70)) : "4  Return to MilkDrop",
             "S  Save / remove     V  Shuffle favorites     •     " + (list.only ? "★ Favorites" : "All presets") + "     •     \(list.saved.count) saved",
             "← →  Presets     R  Random     P  Auto " + (list.cycling && sceneWeb ? "ON" : "OFF") + "     C  Color",
             ", / .  Shorter / longer     •     \(list.seconds)s per preset" + (list.cycling && sceneWeb ? "     •     Next in \(max(0,Int(ceil(next - ProcessInfo.processInfo.systemUptime))))s" : ""),
             "A  System audio      D  Demo      1–3  Scene      4  MilkDrop      F  Full screen",
             String(format:"− / +  Brightness  %.0f%%       [ / ]  Sensitivity  %.1f×       Space  Blackout",light*100,gain),
+            "W  Borderless window     Shift-W  Two borderless displays",
             "M  All screens     Esc  Exit show     H  Controls     Q  Quit"]
             for (i,s) in lines.enumerated(){
-                (s as NSString).draw(at:NSPoint(x:36,y:205-Double(i)*24),withAttributes:[.font:NSFont.systemFont(ofSize:14,weight:.medium),.foregroundColor:i == 0 ? NSColor.cyan : NSColor.white])
+                (s as NSString).draw(at:NSPoint(x:36,y:229-Double(i)*24),withAttributes:[.font:NSFont.systemFont(ofSize:14,weight:.medium),.foregroundColor:i == 0 ? NSColor.cyan : NSColor.white])
             }
             if pulse > 0.32 {
                 ("● BEAT" as NSString).draw(at:NSPoint(x:575,y:37),withAttributes:[.foregroundColor:NSColor.cyan,.font:NSFont.boldSystemFont(ofSize:14)])
@@ -504,7 +534,7 @@ app.setActivationPolicy(.regular)
 let window = ShowWindow(contentRect:NSRect(x:0,y:0,width:960,height:570),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
 let stage = Stage(frame:window.contentView!.bounds)
 stage.show = Show(stage,window)
-window.title = "Undertow 6"
+window.title = "Undertow"
 window.minSize = NSSize(width:690,height:370)
 let host = NSView(frame:stage.frame)
 window.contentView = host
